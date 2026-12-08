@@ -1,3 +1,9 @@
+/*
+ * PROPRIETARY — see ../PROPRIETARY.md.
+ * Original contributions in this file are not licensed for reuse or
+ * redistribution without prior written permission from their contributor(s).
+ * Existing third-party material, if any, remains under its own license.
+ */
 #ifndef CC_FRIENDS_H
 #define CC_FRIENDS_H
 

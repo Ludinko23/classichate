@@ -71,4 +71,8 @@ You need the Devkit for the 3dS!
 
 *may not be 100% accurate :P*
 
+## Licensing and attribution
 
+ClassicHATE is derived from [ClassiCube](https://github.com/ClassiCube/ClassiCube). ClassiCube-derived code and third-party components retain their applicable licenses and notices.
+
+The original contributions in [`src/Friends.h`](src/Friends.h), [`src/CCPSServers.c`](src/CCPSServers.c), and [`src/CCPSServers.h`](src/CCPSServers.h) are designated **PROPRIETARY** and are not licensed for reuse or redistribution without prior written permission from their respective contributor(s). See [PROPRIETARY.md](PROPRIETARY.md). This designation does not change the licenses of other repository contents or override third-party rights.
