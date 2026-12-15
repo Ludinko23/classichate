@@ -1505,16 +1505,17 @@ void ServersScreen_SetActive(void) {
 *#########################################################################################################################*/
 static struct SettingsScreen {
 	LScreen_Layout
-	struct LButton btnMode, btnColours, btnBack, btnLang;
+	struct LButton btnMode, btnColours, btnBack, btnLang, btnFlip;
 	struct LLabel  lblMode, lblColours;
 	struct LCheckbox cbExtra, cbEmpty, cbScale;
 	struct LLine sep;
 } SettingsScreen CC_BIG_VAR;
 
-#define SETTINGS_SCREEN_MAX_WIDGETS 10
+#define SETTINGS_SCREEN_MAX_WIDGETS 11
 static struct LWidget* settings_widgets[SETTINGS_SCREEN_MAX_WIDGETS];
 
 LAYOUTS set_btnLang[]    = { { ANCHOR_CENTRE,     -135 }, { ANCHOR_CENTRE, -120 } };
+LAYOUTS set_btnFlip[]    = { { ANCHOR_CENTRE,       60 }, { ANCHOR_CENTRE, -120 } };
 LAYOUTS set_btnMode[]    = { { ANCHOR_CENTRE,     -135 }, { ANCHOR_CENTRE,  -70 } };
 LAYOUTS set_lblMode[]    = { { ANCHOR_CENTRE_MIN,  -70 }, { ANCHOR_CENTRE,  -70 } };
 LAYOUTS set_btnColours[] = { { ANCHOR_CENTRE,     -135 }, { ANCHOR_CENTRE,  -20 } };
@@ -1560,6 +1561,11 @@ static void SettingsScreen_SwitchLanguage(void* w) {
 	SettingsScreen_SetActive(); /* rebuild this screen with the new text */
 }
 
+static void SettingsScreen_FlipLanguage(void* w) {
+	Lang_ToggleFlip();
+	SettingsScreen_SetActive(); /* rebuild this screen with the new text */
+}
+
 static void SettingsScreen_AddWidgets(struct SettingsScreen* s) {
 	cc_string langStr;
 	String_InitArray_NT(langStr, set_langText);
@@ -1571,6 +1577,11 @@ static void SettingsScreen_AddWidgets(struct SettingsScreen* s) {
 	LLine_Add(s,   &s->sep, 380, set_sep);
 	LButton_Add(s, &s->btnLang, 240, 35, set_langText,
 				SettingsScreen_SwitchLanguage, set_btnLang);
+	/* Only languages that can be flipped (en_AU) get this button */
+	if (Lang_CanFlip()) {
+		LButton_Add(s, &s->btnFlip, 110, 35, Lang_IsFlipped() ? "Flip back" : "Flip text",
+					SettingsScreen_FlipLanguage, set_btnFlip);
+	}
 	LButton_Add(s, &s->btnMode, 110, 35, "Mode", 
 				SwitchToChooseMode, set_btnMode);
 	LLabel_Add(s,  &s->lblMode, "&eChange the enabled features", set_lblMode);

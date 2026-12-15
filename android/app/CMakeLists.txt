@@ -108,6 +108,14 @@ add_library(classicube SHARED
         ../../src/Certs.c
         ../../src/android/Platform_Android.c
         ../../src/android/Window_Android.c
+        ../../src/Game.c
+        ../../src/Language.c
+        ../../src/Launcher.c
+        ../../src/LWidgets.c
+        ../../src/Widgets.c
+        ../../src/CCPSServers.c
+        ../../src/LScreens.c
+        ../../src/LWeb.c
         ../../third_party/bearssl/aes_big_cbcdec.c
         ../../third_party/bearssl/aes_big_cbcenc.c
         ../../third_party/bearssl/aes_big_ctr.c

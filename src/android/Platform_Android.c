@@ -190,43 +190,60 @@ jobject App_Instance;
 JavaVM* VM_Ptr;
 
 /* JNI helpers */
-cc_string JavaGetString(JNIEnv* env, jstring str, char* buffer) {
-	const char* src; int len;
-	cc_string dst;
-	src = (*env)->GetStringUTFChars(env, str, NULL);
-	len = (*env)->GetStringUTFLength(env, str);
+/* Java strings are UTF-16, while cc_string stores non-ASCII text as 4 byte escapes (see String_AppendCodepoint). */
+/* Converting through UTF-16 directly (rather than JNI's "modified UTF-8") keeps every codepoint intact, */
+/* including ones outside the BMP, and avoids allocating a temporary UTF-8 copy. */
+#define JAVA_CHUNK_CHARS 256
 
+void Java_DecodeString(JNIEnv* env, jstring str, cc_string* dst) {
+	jchar chunk[JAVA_CHUNK_CHARS];
+	jsize len, pos = 0, count;
+	if (!str) return;
+
+	len = (*env)->GetStringLength(env, str);
+	while (pos < len)
+	{
+		count = len - pos;
+		if (count > JAVA_CHUNK_CHARS) count = JAVA_CHUNK_CHARS;
+		(*env)->GetStringRegion(env, str, pos, count, chunk);
+
+		/* don't split a surrogate pair across two chunks */
+		if (pos + count < len && count > 1 && chunk[count - 1] >= 0xD800 && chunk[count - 1] <= 0xDBFF) count--;
+
+		String_AppendUtf16(dst, chunk, count * 2);
+		pos += count;
+	}
+}
+
+cc_string JavaGetString(JNIEnv* env, jstring str, char* buffer) {
+	cc_string dst;
 	dst.buffer   = buffer;
 	dst.length   = 0;
 	dst.capacity = NATIVE_STR_LEN;
-	String_AppendUtf8(&dst, src, len);
 
-	(*env)->ReleaseStringUTFChars(env, str, src);
+	Java_DecodeString(env, str, &dst);
 	return dst;
 }
 
-void Java_DecodeString(JNIEnv* env, jstring str, cc_string* dst) {
-	const jchar* src;
-	jsize len;
-	if (!str) return;
-
-	src = (*env)->GetStringChars(env,  str, NULL);
-	len = (*env)->GetStringLength(env, str);
-	String_AppendUtf16(dst, src, len * 2);
-	(*env)->ReleaseStringChars(env, str, src);
-}
-
 jobject Java_AllocString(JNIEnv* env, const cc_string* str) {
-	cc_uint8 tmp[2048 + 4];
-	cc_uint8* cur;
-	int i, len = 0;
+	jchar tmp[2048 + 2];
+	cc_codepoint cp;
+	int i, n, len = 0;
 
-	for (i = 0; i < str->length && len < 2048; i++) {
-		cur = tmp + len;
-		len += Convert_CP437ToUtf8(str->buffer[i], cur);
+	for (i = 0; i < str->length && len < 2048; i += n)
+	{
+		cp = String_GetCodepoint(str, i, &n);
+		if (!n) break;
+
+		if (cp >= 0x10000) {
+			cp -= 0x10000;
+			tmp[len++] = (jchar)(0xD800 + (cp >> 10));
+			tmp[len++] = (jchar)(0xDC00 + (cp & 0x3FF));
+		} else {
+			tmp[len++] = (jchar)cp;
+		}
 	}
-	tmp[len] = '\0';
-	return (*env)->NewStringUTF(env, (const char*)tmp);
+	return (*env)->NewString(env, tmp, len);
 }
 
 jbyteArray Java_AllocBytes(JNIEnv* env, const void* src, cc_uint32 len) {

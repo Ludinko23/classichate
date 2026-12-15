@@ -3,8 +3,10 @@ apply plugin: 'com.android.application'
 android {
     compileSdkVersion 28
 
+    ndkVersion "20.0.5594570"
+
     defaultConfig {
-        applicationId = 'com.classicube.android.client'
+        applicationId = 'com.classichate.android.client'
         minSdkVersion 13
         targetSdkVersion 26
         externalNativeBuild {

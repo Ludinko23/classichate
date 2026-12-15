@@ -28,6 +28,10 @@ CC_VAR extern struct _Drawer2DData {
 	BitmapCol Colors[DRAWER2D_MAX_COLORS];
 } Drawer2D;
 
+/* Whether text drawn with Context2D_DrawText is rotated 180 degrees (upside down) */
+/* Only the launcher's en_AU language turns this on */
+extern cc_bool Drawer2D_FlipText;
+
 #define Drawer2D_GetColor(c) Drawer2D.Colors[(cc_uint8)c]
 void DrawTextArgs_Make(struct DrawTextArgs* args, STRING_REF const cc_string* text, struct FontDesc* font, cc_bool useShadow);
 void DrawTextArgs_MakeEmpty(struct DrawTextArgs* args, struct FontDesc* font, cc_bool useShadow);

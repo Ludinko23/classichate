@@ -78,16 +78,21 @@ int Game_NumStates = 1;
 #endif
 
 const char* Hate_SeasonName(void) {
+#ifdef CC_BUILD_PS4
+	return "Classic&cHATE";
+#else
 	time_t now = time(NULL);
 	struct tm* d = localtime(&now);
 	if (!d) return "Classic&cHATE";
 
 	if (d->tm_mon == 0  && d->tm_mday == 1)  return "New&cHATE";
+        if (d->tm_mon == 0  && d->tm_mday == 26)  return "Classiciany&cHATRED";
 	if (d->tm_mon == 1  && d->tm_mday == 14) return "Classic&dLOVE";
 	if (d->tm_mon == 3  && d->tm_mday == 1)  return "Classic&dLOVE";
 	if (d->tm_mon == 9  && d->tm_mday == 31) return "Spooky&cHATE";
 	if (d->tm_mon == 11 && (d->tm_mday == 24 || d->tm_mday == 25 || d->tm_mday == 26)) return "&aChristmas&cHATE";
 	return "Classic&cHATE";
+#endif
 }
 
 const char* Hate_AppTitle(void) {

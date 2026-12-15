@@ -130,7 +130,11 @@ static void SetupProgram(int argc, char** argv) {
 	Gamepads_Init();
 	
 	if (res) Logger_SysWarn(res, "setting current directory");
+	#ifdef CC_BUILD_PS4
+	Platform_LogConst("Starting ClassicHATE ..");
+#else
 	Platform_Log1("Starting %c ..", GAME_APP_NAME);
+#endif
 	String_InitArray(Server.Address, ipBuffer);
 }
 

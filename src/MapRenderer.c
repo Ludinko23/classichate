@@ -799,7 +799,12 @@ static void OnInit(void) {
 	/* This = 87 fixes map being invisible when no textures */
 	MapRenderer_1DUsedCount = 87; /* Atlas1D_UsedAtlasesCount(); */
 	chunkPos   = IVec3_MaxValue();
+#ifdef CC_BUILD_ANDROID
+	/* Building many chunks in one frame causes visible stutter on weaker CPUs/GPUs */
+	maxChunkUpdates = Options_GetInt(OPT_MAX_CHUNK_UPDATES, 4, 1024, 12);
+#else
 	maxChunkUpdates = Options_GetInt(OPT_MAX_CHUNK_UPDATES, 4, 1024, 30);
+#endif
 	CalcViewDists();
 }
 

@@ -43,6 +43,9 @@ extern cc_string Game_Mppass;
 	#define DEFAULT_VIEWDIST 64
 #elif defined CC_BUILD_NDS
     #define DEFAULT_VIEWDIST 192
+#elif defined CC_BUILD_ANDROID
+    /* 512 is far too demanding for typical (especially older) phones */
+    #define DEFAULT_VIEWDIST 128
 #else
     #define DEFAULT_VIEWDIST 512
 #endif

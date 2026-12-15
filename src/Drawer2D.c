@@ -77,9 +77,17 @@ struct UnicodeFontPage {
 };
 static struct UnicodeFontPage unicodePages[UNICODE_FONT_PAGES];
 static cc_bool unicodeFontAtlasReady;
+/* Glyph page number (codepoint >> 8) -> index into unicodePages + 1, or 0 if not loaded. */
+/* Text drawing looks pages up once per character, so this avoids scanning every slot each time */
+static cc_uint8 unicodePageIndex[0x1100];
 
 static void UnicodePage_Free(struct UnicodeFontPage* page) {
-	if (page->bmp.scan0) Mem_Free(page->bmp.scan0);
+	if (page->bmp.scan0) {
+		cc_uint32 num = page->base >> 8;
+		if (num < Array_Elems(unicodePageIndex) && unicodePageIndex[num] == (page - unicodePages) + 1)
+			unicodePageIndex[num] = 0;
+		Mem_Free(page->bmp.scan0);
+	}
 	Mem_Set(page, 0, sizeof(*page));
 }
 
@@ -90,13 +98,12 @@ static void UnicodePages_Reset(void* obj) {
 }
 
 static struct UnicodeFontPage* UnicodePage_Find(cc_uint32 base) {
-	int i;
-	for (i = 0; i < UNICODE_FONT_PAGES; i++) {
-		if (unicodePages[i].bmp.scan0 && unicodePages[i].base == base) {
-			return &unicodePages[i];
-		}
-	}
-	return NULL;
+	cc_uint32 num = base >> 8;
+	int idx;
+	if (num >= Array_Elems(unicodePageIndex)) return NULL;
+
+	idx = unicodePageIndex[num];
+	return idx ? &unicodePages[idx - 1] : NULL;
 }
 
 static void UnicodePage_CalculateWidths(struct UnicodeFontPage* page) {
@@ -175,6 +182,7 @@ static void UnicodePage_Load(struct Stream* stream, const cc_string* name, cc_bo
 	if (page->bmp.scan0) UnicodePage_Free(page);
 	page->base = base;
 	page->bmp = bmp;
+	unicodePageIndex[base >> 8] = (cc_uint8)((page - unicodePages) + 1);
 	if (unicodeFontAtlasReady) UnicodePage_CalculateWidths(page);
 	Event_RaiseVoid(&ChatEvents.FontChanged);
 }
@@ -734,13 +742,57 @@ static int MeasureBitmappedWidth(const struct DrawTextArgs* args) {
 	return width;
 }
 
-void Context2D_DrawText(struct Context2D* ctx, struct DrawTextArgs* args, int x, int y) {
-	struct Bitmap* bmp = (struct Bitmap*)ctx;
-	if (Drawer2D_IsEmptyText(&args->text)) return;
+cc_bool Drawer2D_FlipText;
+
+static void DrawTextUpright(struct Bitmap* bmp, struct DrawTextArgs* args, int x, int y) {
 	if (Font_IsBitmap(args->font)) { DrawBitmappedText(bmp, args, x, y); return; }
 
 	if (args->useShadow) { SysFont_DrawText(args, bmp, x, y, true); }
 	SysFont_DrawText(args, bmp, x, y, false);
+}
+
+/* Rotates the given rectangle of pixels by 180 degrees, in place */
+static void Rotate180(struct Bitmap* bmp, int x, int y, int width, int height) {
+	BitmapCol *top, *bot, tmp;
+	int xx, yy, count;
+
+	for (yy = 0; yy < (height + 1) / 2; yy++)
+	{
+		top = Bitmap_GetRow(bmp, y + yy) + x;
+		bot = Bitmap_GetRow(bmp, y + height - 1 - yy) + x;
+		count = (top == bot) ? width / 2 : width; /* middle row only needs half swapped */
+
+		for (xx = 0; xx < count; xx++)
+		{
+			tmp = top[xx]; top[xx] = bot[width - 1 - xx]; bot[width - 1 - xx] = tmp;
+		}
+	}
+}
+
+void Context2D_DrawText(struct Context2D* ctx, struct DrawTextArgs* args, int x, int y) {
+	struct Bitmap* bmp = (struct Bitmap*)ctx;
+	int w, h, pad, rx, ry, rw, rh;
+	if (Drawer2D_IsEmptyText(&args->text)) return;
+
+	if (!Drawer2D_FlipText) { DrawTextUpright(bmp, args, x, y); return; }
+
+	/* Rotate the area the text will go in, draw the text normally, then rotate the area back. */
+	/* Text ends up upside down, and the background behind it is restored exactly. */
+	w = Drawer2D_TextWidth(args);
+	h = Drawer2D_TextHeight(args);
+
+	for (pad = 2; pad >= 0; pad -= 2)
+	{
+		rx = x - pad; ry = y - pad;
+		rw = w + pad * 2; rh = h + pad * 2;
+		if (rx < 0 || ry < 0 || rx + rw > ctx->width || ry + rh > ctx->height) continue;
+
+		Rotate180(bmp, rx, ry, rw, rh);
+		DrawTextUpright(bmp, args, x, y);
+		Rotate180(bmp, rx, ry, rw, rh);
+		return;
+	}
+	DrawTextUpright(bmp, args, x, y); /* partially off-screen, can't flip */
 }
 
 int Drawer2D_TextWidth(struct DrawTextArgs* args) {

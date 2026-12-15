@@ -5,11 +5,14 @@
 #include "Options.h"
 #include "Utils.h"
 #include "Funcs.h"
+#include "Drawer2D.h"
 
 #define OPT_LANGUAGE   "language"
 #define LANG_FOLDER    "languages"
 #define LANG_MAX       32
 #define LANG_KEY_NAME  "_name"
+#define OPT_LANG_FLIP  "language-flip"
+#define LANG_FLIP_CODE "en_AU" /* only this language can be flipped upside down */
 
 /*########################################################################################################################*
 *---------------------------------------------------------JSON parsing----------------------------------------------------*
@@ -176,11 +179,14 @@ static int Lang_EncodeUtf8(char* dst, cc_codepoint cp) {
 }
 
 /* Whether the file is UTF-16LE: either has a FF FE byte order mark, */
-/* or has no BOM but starts with '{' followed by a zero byte (e.g. "{\0") */
+/* or has no BOM but looks like ASCII text widened to 16 bits (e.g. "{\0\n\0" or "\r\0\n\0{\0") */
 static cc_bool Lang_IsUtf16LE(const char* data, int len) {
 	if (len < 2) return false;
 	if ((cc_uint8)data[0] == 0xFF && (cc_uint8)data[1] == 0xFE) return true;
-	return data[0] == '{' && data[1] == '\0';
+	if (len < 4) return data[0] == '{' && data[1] == '\0';
+	/* first two characters are both ASCII with a zero high byte */
+	return data[0] && data[1] == '\0' && data[2] && data[3] == '\0'
+		&& (cc_uint8)data[0] < 0x80 && (cc_uint8)data[2] < 0x80;
 }
 
 /* Converts UTF-16LE text to UTF-8. Frees the old buffer and returns the new one (or NULL on failure) */
@@ -287,6 +293,13 @@ static void Lang_FilterFile(const cc_string* path, void* obj, int isDirectory) {
 
 
 /*########################################################################################################################*
+*---------------------------------------------------------Flip text-------------------------------------------------------*
+*#########################################################################################################################*/
+static cc_bool lang_flipOpt; /* user's choice (saved in options) */
+static cc_bool lang_flip;    /* whether the currently loaded language is drawn upside down */
+
+
+/*########################################################################################################################*
 *--------------------------------------------------------Lookup table-----------------------------------------------------*
 *#########################################################################################################################*/
 static char**   lang_keys;   /* pointers into lang_blob */
@@ -310,8 +323,8 @@ static void Lang_AddPair(const char* key, const char* val) {
 	if (!val[0]) return;       /* empty translation = not translated yet, keep English */
 
 	klen = String_Length(key) + 1;
-	vlen = String_Length(val) + 1;
 	Mem_Copy(lang_blobCur, key, klen); lang_keys[lang_entries] = lang_blobCur; lang_blobCur += klen;
+	vlen = String_Length(val) + 1;
 	Mem_Copy(lang_blobCur, val, vlen); lang_vals[lang_entries] = lang_blobCur; lang_blobCur += vlen;
 
 	slot = Lang_Hash(key) & lang_slotMask;
@@ -376,11 +389,19 @@ const char* Lang_Get(const char* english) {
 *---------------------------------------------------------Public API------------------------------------------------------*
 *#########################################################################################################################*/
 static void Lang_Select(int index) {
+	cc_string code;
 	Lang_Unload();
 	lang_cur = index;
-	if (index >= 0) Lang_LoadFile(lang_codes[index]);
+
+	lang_flip = false;
+	if (index >= 0) {
+		code = String_FromReadonly(lang_codes[index]);
+		lang_flip = lang_flipOpt && String_CaselessEqualsConst(&code, LANG_FLIP_CODE);
+		Lang_LoadFile(lang_codes[index]);
+	}
 	/* a language file that failed to load behaves like English */
-	if (index >= 0 && !lang_entries) lang_cur = -1;
+	if (index >= 0 && !lang_entries) { lang_cur = -1; lang_flip = false; }
+	Drawer2D_FlipText = lang_flip; /* text is rotated when drawn, the strings themselves are unchanged */
 }
 
 cc_bool Lang_Translate(const cc_string* src, cc_string* dst) {
@@ -410,6 +431,23 @@ void Lang_AppendTo(cc_string* dst, const char* english) {
 	Lang_AppendStored(dst, Lang_Get(english));
 }
 
+/* Whether the current language supports flipping (only en_AU) */
+cc_bool Lang_CanFlip(void) {
+	cc_string code;
+	if (lang_cur < 0) return false;
+	code = String_FromReadonly(lang_codes[lang_cur]);
+	return String_CaselessEqualsConst(&code, LANG_FLIP_CODE);
+}
+
+cc_bool Lang_IsFlipped(void) { return lang_flip; }
+
+/* Flips the language upside down, or back the right way up */
+void Lang_ToggleFlip(void) {
+	lang_flipOpt = !lang_flipOpt;
+	Options_SetBool(OPT_LANG_FLIP, lang_flipOpt);
+	Lang_Select(lang_cur); /* reload with/without flipping */
+}
+
 const char* Lang_CurrentName(void) {
 	return lang_cur < 0 ? "English" : lang_names[lang_cur];
 }
@@ -433,6 +471,8 @@ void Lang_Init(void) {
 	lang_count = 0;
 	Directory_Enum(&folder, NULL, Lang_FilterFile);
 
+	lang_flipOpt = Options_GetBool(OPT_LANG_FLIP, true); /* en_AU is flipped by default */
+
 	String_InitArray(saved, savedBuffer);
 	Options_Get(OPT_LANGUAGE, &saved, "");
 	for (i = 0; i < lang_count; i++)
@@ -446,4 +486,6 @@ void Lang_Init(void) {
 void Lang_Free(void) {
 	Lang_Unload();
 	lang_cur = -1;
+	lang_flip = false;
+	Drawer2D_FlipText = false;
 }

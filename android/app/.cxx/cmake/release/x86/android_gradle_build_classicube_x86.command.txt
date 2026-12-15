@@ -1,0 +1,7 @@
+Executable : /home/ludinko23/Android/Sdk/cmake/3.10.2.4988404/bin/ninja
+arguments : 
+-C
+/home/ludinko23/classichate/android/app/.cxx/cmake/release/x86
+classicube
+jvmArgs : 
+

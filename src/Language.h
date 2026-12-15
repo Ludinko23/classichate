@@ -2,7 +2,9 @@
 #define CC_LANGUAGE_H
 #include "Core.h"
 CC_BEGIN_HEADER
-
+cc_bool Lang_CanFlip(void);
+cc_bool Lang_IsFlipped(void);
+void    Lang_ToggleFlip(void);
 /*
 Simple runtime translation support.
  - Translations live in "languages/<code>.json" next to the executable

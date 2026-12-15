@@ -348,20 +348,29 @@ static void VirtualKeyboard_MarkDirty2D(void) {
 	LBackend_MarkAllDirty();
 }
 
-static void VirtualKeyboard_Display2D(void) {
-	struct Bitmap copy = LBackend_FB.bmp;
+static void VirtualKeyboard_Display2D(struct Context2D* framebuffer) {
 	struct Context2D ctx;
 	int x, y;
+	int width = VirtualKeyboard_Width();
+	int height = VirtualKeyboard_Height();
 
-	if (!DisplayInfo.ShowingSoftKeyboard) return;
+	if (!DisplayInfo.ShowingSoftKeyboard || width <= 0 || height <= 0) return;
 	LBackend_MarkAllDirty();
-
-	VirtualKeyboard_CalcPosition(&x, &y, copy.width, copy.height);
-	copy.scan0 = Bitmap_GetRow(&copy, y);
-	copy.scan0 += x;
-
-	Context2D_Wrap(&ctx, &copy);
+	VirtualKeyboard_CalcPosition(&x, &y, framebuffer->width, framebuffer->height);
+	Context2D_Alloc(&ctx, width, height);
 	VirtualKeyboard_Draw(&ctx);
+	/* Alloc may round the backing bitmap up; copy only the logical keyboard area. */
+	{
+		int row, col;
+		int w = width < framebuffer->width - x ? width : framebuffer->width - x;
+		int h = height < framebuffer->height - y ? height : framebuffer->height - y;
+		for (row = 0; row < h; row++) {
+			BitmapCol* src = Bitmap_GetRow(&ctx.bmp, row);
+			BitmapCol* dst = Bitmap_GetRow(&framebuffer->bmp, y + row) + x;
+			for (col = 0; col < w; col++) dst[col] = src[col];
+		}
+	}
+	Context2D_Free(&ctx);
 }
 
 static void VirtualKeyboard_Close2D(void) {

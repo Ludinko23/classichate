@@ -1,0 +1,18 @@
+[
+    {
+        "merged": "/home/ludinko23/classichate/android/app/build/intermediates/res/merged/debug/mipmap-hdpi_ccicon.png.flat",
+        "source": "/home/ludinko23/classichate/android/app/src/main/res/mipmap-hdpi/ccicon.png"
+    },
+    {
+        "merged": "/home/ludinko23/classichate/android/app/build/intermediates/res/merged/debug/mipmap-mdpi_ccicon.png.flat",
+        "source": "/home/ludinko23/classichate/android/app/src/main/res/mipmap-mdpi/ccicon.png"
+    },
+    {
+        "merged": "/home/ludinko23/classichate/android/app/build/intermediates/res/merged/debug/mipmap-xxhdpi_ccicon.png.flat",
+        "source": "/home/ludinko23/classichate/android/app/src/main/res/mipmap-xxhdpi/ccicon.png"
+    },
+    {
+        "merged": "/home/ludinko23/classichate/android/app/build/intermediates/res/merged/debug/mipmap-xhdpi_ccicon.png.flat",
+        "source": "/home/ludinko23/classichate/android/app/src/main/res/mipmap-xhdpi/ccicon.png"
+    }
+]
