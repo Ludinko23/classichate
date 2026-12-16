@@ -293,10 +293,15 @@ void ButtonWidget_Set(struct ButtonWidget* w, const cc_string* text, struct Font
 }
 
 void ButtonWidget_SetRaw(struct ButtonWidget* w, const cc_string* text, struct FontDesc* font) {
-	struct DrawTextArgs args;
+	struct DrawTextArgs args; struct FontDesc small; int size = font->size;
 	Gfx_DeleteTexture(&w->tex.ID);
 	DrawTextArgs_Make(&args, text, font, true);
+ while (size > 1 && w->minWidth > 8 && Drawer2D_TextWidth(&args) > w->minWidth - 8) {
+  if (args.font == &small) Font_Free(&small);
+  Font_Make(&small, --size, font->flags); args.font = &small;
+ }
 	Drawer2D_MakeTextTexture(&w->tex, &args);
+ if (args.font == &small) Font_Free(&small);
 
 	/* Give button default height when text is empty */
 	if (!w->tex.height) {

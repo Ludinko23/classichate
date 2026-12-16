@@ -456,30 +456,40 @@ void LBackend_ButtonInit(struct LButton* w, int width, int height) {
 	w->height = Display_ScaleY(height);
 }
 
+static void LBackend_FitButton(struct LButton* w, struct DrawTextArgs* args, struct FontDesc* small) {
+ int size = titleFont.size;
+ DrawTextArgs_Make(args, &w->text, &titleFont, true);
+ while (size > 1 && (Drawer2D_TextWidth(args) > w->width - 8 || Drawer2D_TextHeight(args) > w->height - 4)) {
+  if (args->font == small) Font_Free(small);
+  Font_Make(small, --size, titleFont.flags); args->font = small;
+ }
+}
 void LBackend_ButtonUpdate(struct LButton* w) {
-	struct DrawTextArgs args;
-	DrawTextArgs_Make(&args, &w->text, &titleFont, true);
+	struct DrawTextArgs args; struct FontDesc small;
+ LBackend_FitButton(w, &args, &small);
 	LBackend_NeedsRedraw(w);
 
 	w->_textWidth  = Drawer2D_TextWidth(&args);
 	w->_textHeight = Drawer2D_TextHeight(&args);
+ if (args.font == &small) Font_Free(&small);
 }
 
 void LBackend_ButtonDraw(struct LButton* w) {
 	struct DrawTextArgs args;
-	int xOffset, yOffset;
+	int xOffset, yOffset; struct FontDesc small;
 	cc_bool active = w->hovered || w->selected;
 
 	LButton_DrawBackground(&framebuffer, w->x, w->y, w->width, w->height, active);
-	xOffset = w->width  - w->_textWidth;
-	yOffset = w->height - w->_textHeight;
-	DrawTextArgs_Make(&args, &w->text, &titleFont, true);
+	LBackend_FitButton(w, &args, &small);
+ xOffset = w->width - Drawer2D_TextWidth(&args);
+ yOffset = w->height - Drawer2D_TextHeight(&args);
 
 	if (!active) Drawer2D.Colors['f'] = Drawer2D.Colors['7'];
 	Context2D_DrawText(&framebuffer, &args, 
 					  w->x + xOffset / 2, w->y + yOffset / 2);
 
 	if (!active) Drawer2D.Colors['f'] = Drawer2D.Colors['F'];
+ if (args.font == &small) Font_Free(&small);
 }
 
 

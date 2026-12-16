@@ -37,5 +37,9 @@ const char* Lang_CurrentName(void);
 /* Switches to the next available language (wraps back to English) and saves it */
 void Lang_SetNext(void);
 
+void Lang_CheckUpdates(void);
+cc_bool Lang_Tick(void);
+void Lang_Reset(void);
+
 CC_END_HEADER
 #endif

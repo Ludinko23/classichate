@@ -272,6 +272,7 @@ void Launcher_Run(void) {
 	Launcher_TryLoadTexturePack();
 
 	Http_Component.Init();
+	Lang_CheckUpdates();
 #ifdef CC_BUILD_NETWORKING
 	CheckUpdateTask_Run();
 #endif
@@ -293,6 +294,7 @@ void Launcher_Run(void) {
 		Gamepad_Tick(10 / 1000.0f);
 		if (!Window_Main.Exists || Launcher_ShouldExit) break;
 
+		if (Lang_Tick()) Launcher_SetScreen(Launcher_Active);
 		Launcher_Active->Tick(Launcher_Active);
 		LBackend_Tick();
 		Thread_Sleep(10);

@@ -6,6 +6,15 @@
 #include "Utils.h"
 #include "Funcs.h"
 #include "Drawer2D.h"
+#include "Http.h"
+#include "Window.h"
+#if defined CC_BUILD_LINUX || defined CC_BUILD_WIN || defined CC_BUILD_MACOS
+#include <stdio.h>
+#ifdef CC_BUILD_WIN
+#include <windows.h>
+#endif
+#endif
+#define LANG_REMOTE "https://classichate.vincs.nl/languages/"
 
 #define OPT_LANGUAGE   "language"
 #define LANG_FOLDER    "languages"
@@ -258,8 +267,10 @@ static char lang_names[LANG_MAX][40];
 static int  lang_count;
 static int  lang_cur = -1; /* -1 is built-in English */
 
-static char lang_nameTmp[40];
+static char lang_nameTmp[40], lang_versionTmp[24];
+static char lang_versions[LANG_MAX][24];
 static void Lang_OnPairName(const char* key, const char* val) {
+	if (Lang_Equals(key, "_version")) Lang_CopyRaw(lang_versionTmp, sizeof(lang_versionTmp), val);
 	if (!Lang_Equals(key, LANG_KEY_NAME)) return;
 	Lang_CopyRaw(lang_nameTmp, sizeof(lang_nameTmp), val);
 }
@@ -274,6 +285,7 @@ static void Lang_FilterFile(const cc_string* path, void* obj, int isDirectory) {
 	if (!String_CaselessEnds(path, &ext)) return;
 
 	Utils_UNSAFE_GetFilename(&name);
+	if (String_CaselessEqualsConst(&name, "manifest.json")) return;
 	if (name.buffer[0] == '_') return; /* e.g. _template.json is not a language */
 	name.length -= ext.length;
 	if (!name.length || name.length >= (int)sizeof(lang_codes[0])) return;
@@ -283,7 +295,9 @@ static void Lang_FilterFile(const cc_string* path, void* obj, int isDirectory) {
 	data = Lang_ReadFile(&path_, &len);
 	if (data) {
 		lang_nameTmp[0] = '\0';
+		lang_versionTmp[0] = '\0';
 		Lang_ParseJson(data, len, Lang_OnPairName);
+		Lang_CopyRaw(lang_versions[lang_count], sizeof(lang_versions[0]), lang_versionTmp);
 		if (lang_nameTmp[0]) Lang_CopyRaw(lang_names[lang_count], sizeof(lang_names[0]), lang_nameTmp);
 		Mem_Free(data);
 	}
@@ -468,7 +482,9 @@ void Lang_Init(void) {
 	int i;
 
 	Utils_EnsureDirectory(LANG_FOLDER);
+	Lang_Select(-1);
 	lang_count = 0;
+	Mem_Set(lang_versions, 0, sizeof(lang_versions));
 	Directory_Enum(&folder, NULL, Lang_FilterFile);
 
 	lang_flipOpt = Options_GetBool(OPT_LANG_FLIP, true); /* en_AU is flipped by default */
@@ -483,9 +499,95 @@ void Lang_Init(void) {
 	}
 }
 
+static int lang_phase;
 void Lang_Free(void) {
+ lang_phase = 0;
 	Lang_Unload();
 	lang_cur = -1;
 	lang_flip = false;
 	Drawer2D_FlipText = false;
 }
+
+/* Desktop language updater. Only installed packs are updated. */
+#if defined CC_BUILD_LINUX || defined CC_BUILD_WIN || defined CC_BUILD_MACOS
+static int lang_request, lang_queueCount, lang_queuePos;
+static cc_bool lang_reset, lang_failed;
+static char lang_queue[LANG_MAX][24], lang_expected[LANG_MAX][24];
+static cc_bool Lang_SafeCode(const char* code) {
+ int i; char c;
+ for (i = 0; (c = code[i]); i++) {
+  if (i >= 23 || !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-')) return false;
+ }
+ return i > 0 && code[0] != '_';
+}
+static void Lang_ManifestPair(const char* key, const char* val) {
+ int i, j;
+ if (!Lang_SafeCode(key) || !val[0] || String_Length(val) >= 24) return;
+ for (i = 0; i < (lang_reset ? 1 : lang_count); i++) {
+  if (!lang_reset && (!Lang_Equals(key, lang_codes[i]) || Lang_Equals(val, lang_versions[i]))) continue;
+  for (j = 0; j < lang_queueCount; j++) if (Lang_Equals(key, lang_queue[j])) return;
+  if (lang_queueCount >= LANG_MAX) { lang_failed = true; return; }
+  Lang_CopyRaw(lang_queue[lang_queueCount], 24, key);
+  Lang_CopyRaw(lang_expected[lang_queueCount++], 24, val);
+ }
+}
+void Lang_CheckUpdates(void) {
+ cc_string url = String_FromConst(LANG_REMOTE "manifest.json");
+ if (lang_phase) return;
+ lang_queueCount = lang_queuePos = 0; lang_failed = false;
+ lang_request = Http_AsyncGetData(&url, 0); lang_phase = 1;
+}
+static void Lang_NextDownload(void) {
+ char buf[256]; cc_string url;
+ if (lang_queuePos >= lang_queueCount) { lang_phase = 0; lang_reset = false; return; }
+ String_InitArray(url, buf);
+ String_Format1(&url, LANG_REMOTE "%c.json", lang_queue[lang_queuePos]);
+ lang_request = Http_AsyncGetData(&url, 0); lang_phase = 2;
+}
+cc_bool Lang_Tick(void) {
+ struct HttpRequest req; cc_bool changed = false;
+ char path[128], tmp[128]; cc_string dst, temp;
+ if (!lang_phase || !Http_GetResult(lang_request, &req)) return false;
+ if (lang_phase == 1) {
+  if (req.success && req.size <= 512 * 1024 && Lang_ParseJson((char*)req.data, req.size, Lang_ManifestPair)) Lang_NextDownload();
+  else { lang_phase = 0; lang_reset = false; }
+ } else {
+  lang_versionTmp[0] = lang_nameTmp[0] = 0;
+  if (req.success && req.size <= 512 * 1024 && Lang_ParseJson((char*)req.data, req.size, Lang_OnPairName) && lang_nameTmp[0] && Lang_Equals(lang_versionTmp, lang_expected[lang_queuePos])) {
+   String_InitArray_NT(dst, path); String_InitArray_NT(temp, tmp);
+   String_Format1(&dst, LANG_FOLDER "/%c.json", lang_queue[lang_queuePos]); path[dst.length] = 0;
+   String_Format1(&temp, LANG_FOLDER "/%c.tmp", lang_queue[lang_queuePos]); tmp[temp.length] = 0;
+   if (!Stream_WriteAllTo(&temp, req.data, req.size)) {
+#ifdef CC_BUILD_WIN
+    if (MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) changed = true;
+#else
+    if (!rename(tmp, path)) changed = true;
+#endif
+   }
+   remove(tmp);
+   if (changed) Lang_Init();
+  }
+  if (!changed) lang_failed = true;
+  if (lang_reset && !lang_failed && lang_queuePos + 1 == lang_queueCount) {
+   int i, j;
+   for (i = 0; i < lang_count; i++) {
+    for (j = 0; j < lang_queueCount; j++) if (Lang_Equals(lang_codes[i], lang_queue[j])) break;
+    if (j < lang_queueCount || !Lang_SafeCode(lang_codes[i])) continue;
+    String_InitArray_NT(dst, path); String_Format1(&dst, LANG_FOLDER "/%c.json", lang_codes[i]); path[dst.length] = 0;
+    remove(path);
+   }
+   Lang_Init(); changed = true;
+  }
+  lang_queuePos++; Lang_NextDownload();
+ }
+ HttpRequest_Free(&req); return changed;
+}
+void Lang_Reset(void) {
+ if (lang_phase) return;
+ lang_reset = true; Lang_CheckUpdates();
+}
+#else
+void Lang_CheckUpdates(void) { }
+cc_bool Lang_Tick(void) { return false; }
+void Lang_Reset(void) { }
+#endif

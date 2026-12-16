@@ -530,6 +530,7 @@ static void Game_Load(void) {
 		if (comp->Init) comp->Init();
 	}
 
+	Lang_CheckUpdates();
 	TexturePack_ExtractCurrent(true);
 	if (TexturePack_DefaultMissing) {
 		Window_ShowDialog("Missing file",
@@ -813,6 +814,7 @@ void Game_RenderFrame(void) {
 	deltaD = (int)elapsed / (1000.0 * 1000.0);
 	delta  = (float)deltaD;
 	Window_ProcessEvents(delta);
+	if (Lang_Tick()) Gui_RefreshAll();
 
 	if (delta <= 0.0f) return;
 	frameStart = render;

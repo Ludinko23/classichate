@@ -1505,17 +1505,18 @@ void ServersScreen_SetActive(void) {
 *#########################################################################################################################*/
 static struct SettingsScreen {
 	LScreen_Layout
-	struct LButton btnMode, btnColours, btnBack, btnLang, btnFlip;
+	struct LButton btnMode, btnColours, btnBack, btnLang, btnFlip, btnLangRemove;
 	struct LLabel  lblMode, lblColours;
 	struct LCheckbox cbExtra, cbEmpty, cbScale;
 	struct LLine sep;
 } SettingsScreen CC_BIG_VAR;
 
-#define SETTINGS_SCREEN_MAX_WIDGETS 11
+#define SETTINGS_SCREEN_MAX_WIDGETS 12
 static struct LWidget* settings_widgets[SETTINGS_SCREEN_MAX_WIDGETS];
 
+LAYOUTS set_langRemove[] = { { ANCHOR_CENTRE, 100 }, { ANCHOR_CENTRE, -120 } };
 LAYOUTS set_btnLang[]    = { { ANCHOR_CENTRE,     -135 }, { ANCHOR_CENTRE, -120 } };
-LAYOUTS set_btnFlip[]    = { { ANCHOR_CENTRE,       60 }, { ANCHOR_CENTRE, -120 } };
+LAYOUTS set_btnFlip[]    = { { ANCHOR_CENTRE,       100 }, { ANCHOR_CENTRE, -165 } };
 LAYOUTS set_btnMode[]    = { { ANCHOR_CENTRE,     -135 }, { ANCHOR_CENTRE,  -70 } };
 LAYOUTS set_lblMode[]    = { { ANCHOR_CENTRE_MIN,  -70 }, { ANCHOR_CENTRE,  -70 } };
 LAYOUTS set_btnColours[] = { { ANCHOR_CENTRE,     -135 }, { ANCHOR_CENTRE,  -20 } };
@@ -1566,6 +1567,10 @@ static void SettingsScreen_FlipLanguage(void* w) {
 	SettingsScreen_SetActive(); /* rebuild this screen with the new text */
 }
 
+static void SettingsScreen_RemoveLanguage(void* w) {
+ Lang_Reset();
+}
+
 static void SettingsScreen_AddWidgets(struct SettingsScreen* s) {
 	cc_string langStr;
 	String_InitArray_NT(langStr, set_langText);
@@ -1574,7 +1579,8 @@ static void SettingsScreen_AddWidgets(struct SettingsScreen* s) {
 	Lang_AppendStored(&langStr, Lang_CurrentName());
 	set_langText[langStr.length] = '\0';
 
-	LLine_Add(s,   &s->sep, 380, set_sep);
+ LButton_Add(s, &s->btnLangRemove, 200, 35, "Reset languages", SettingsScreen_RemoveLanguage, set_langRemove);
+ LLine_Add(s,   &s->sep, 380, set_sep);
 	LButton_Add(s, &s->btnLang, 240, 35, set_langText,
 				SettingsScreen_SwitchLanguage, set_btnLang);
 	/* Only languages that can be flipped (en_AU) get this button */

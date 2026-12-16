@@ -671,8 +671,8 @@ static struct OptionsGroupScreen {
 	struct FontDesc textFont;
 	struct ButtonWidget btns[8];
 	struct TextWidget desc;
-	struct ButtonWidget done, lang;
-	struct Widget* __widgets[8 + 3];
+	struct ButtonWidget done, lang, langRemove;
+	struct Widget* __widgets[8 + 4];
 } OptionsGroupScreen;
 
 static const char* const optsGroup_descs[8] = {
@@ -723,6 +723,10 @@ static void OptionsGroupScreen_SwitchLanguage(void* screen, void* widget) {
 	Gui_RefreshAll();
 }
 
+static void OptionsGroupScreen_RemoveLanguage(void* screen, void* widget) {
+ Lang_Reset();
+}
+
 static void OptionsGroupScreen_ContextLost(void* screen) {
 	struct OptionsGroupScreen* s = (struct OptionsGroupScreen*)screen;
 	Font_Free(&s->textFont);
@@ -740,6 +744,7 @@ static void OptionsGroupScreen_ContextRecreated(void* screen) {
 	Menu_SetButtons(s->btns, &titleFont, optsGroup_btns, 8);
 	ButtonWidget_SetConst(&s->done, "I am done bro.", &titleFont);
 	OptionsGroupScreen_UpdateLangButton(s, &titleFont);
+ ButtonWidget_SetConst(&s->langRemove, "Reset languages", &titleFont);
 
 	if (s->selectedI >= 0) OptionsGroupScreen_UpdateDesc(s);
 	OptionsGroupScreen_CheckHacksAllowed(s);
@@ -751,7 +756,8 @@ static void OptionsGroupScreen_Layout(void* screen) {
 	Menu_LayoutButtons(s->btns, optsGroup_btns, 8);
 	Widget_SetLocation(&s->desc, ANCHOR_CENTRE, ANCHOR_CENTRE, 0, 100);
 	Menu_LayoutBack(&s->done);
-	Widget_SetLocation(&s->lang, ANCHOR_MAX, ANCHOR_MIN, 5, 5);
+	Widget_SetLocation(&s->lang, ANCHOR_MAX, ANCHOR_MIN, 255, 5);
+ Widget_SetLocation(&s->langRemove, ANCHOR_MAX, ANCHOR_MIN, 5, 5);
 }
 
 static void OptionsGroupScreen_Init(void* screen) {
@@ -768,6 +774,7 @@ static void OptionsGroupScreen_Init(void* screen) {
 	TextWidget_Add(s,   &s->desc);
 	AddPrimaryButton(s, &s->done, Menu_SwitchPause);
 	ButtonWidget_Add(s, &s->lang, 200, OptionsGroupScreen_SwitchLanguage);
+ ButtonWidget_Add(s, &s->langRemove, 240, OptionsGroupScreen_RemoveLanguage);
 
 	s->maxVertices = Screen_CalcDefaultMaxVertices(s);
 }
