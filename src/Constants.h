@@ -9,7 +9,7 @@ Copyright 2014-2025 ClassiCube | Licensed under BSD-3
 #define GAME_APP_VER "1.3.7"
 #define GAME_API_VER 1
 
-#define HATE_VER "v2.2.1"
+#define HATE_VER "v2.2.1_1"
 
 #if defined(CC_BUILD_ANDROID)
     #define HATE_SUFFIX  ""
