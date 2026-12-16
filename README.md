@@ -1,5 +1,6 @@
 # ClassicHATE
-ClassicHATE is a fork of ClassiCube and a Classic Minecraft-like custom client compatible with CSP and CPE.
+ClassicHATE is a fork of ClassiCube and a Classic Minecraft-like custom client compatible with CSP and CPE!
+https://classichate.vincs.nl
 
 Idea by Ludinko23
 
