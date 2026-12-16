@@ -14,8 +14,7 @@
 #include <windows.h>
 #endif
 #endif
-#define LANG_REMOTE "https://classichate.vincs.nl/languages/"
-
+#define LANG_REMOTE "https://classichate.vincs.nl/resources/languages/"
 #define OPT_LANGUAGE   "language"
 #define LANG_FOLDER    "languages"
 #define LANG_MAX       32
@@ -463,7 +462,7 @@ void Lang_ToggleFlip(void) {
 }
 
 const char* Lang_CurrentName(void) {
-	return lang_cur < 0 ? "English" : lang_names[lang_cur];
+	return lang_cur < 0 ? "English (DG)" : lang_names[lang_cur];
 }
 
 void Lang_SetNext(void) {
@@ -508,11 +507,14 @@ void Lang_Free(void) {
 	Drawer2D_FlipText = false;
 }
 
-/* Desktop language updater. Only installed packs are updated. */
+/* Desktop language updater. The manifest is the source of truth. */
 #if defined CC_BUILD_LINUX || defined CC_BUILD_WIN || defined CC_BUILD_MACOS
+#include <time.h>
 static int lang_request, lang_queueCount, lang_queuePos;
 static cc_bool lang_reset, lang_failed;
 static char lang_queue[LANG_MAX][24], lang_expected[LANG_MAX][24];
+static unsigned long lang_cacheNonce;
+
 static cc_bool Lang_SafeCode(const char* code) {
  int i; char c;
  for (i = 0; (c = code[i]); i++) {
@@ -520,40 +522,71 @@ static cc_bool Lang_SafeCode(const char* code) {
  }
  return i > 0 && code[0] != '_';
 }
+
 static void Lang_ManifestPair(const char* key, const char* val) {
  int i, j;
  if (!Lang_SafeCode(key) || !val[0] || String_Length(val) >= 24) return;
- for (i = 0; i < (lang_reset ? 1 : lang_count); i++) {
-  if (!lang_reset && (!Lang_Equals(key, lang_codes[i]) || Lang_Equals(val, lang_versions[i]))) continue;
-  for (j = 0; j < lang_queueCount; j++) if (Lang_Equals(key, lang_queue[j])) return;
-  if (lang_queueCount >= LANG_MAX) { lang_failed = true; return; }
-  Lang_CopyRaw(lang_queue[lang_queueCount], 24, key);
-  Lang_CopyRaw(lang_expected[lang_queueCount++], 24, val);
+ /* Include missing packs too, rather than only files already installed. */
+ if (!lang_reset) {
+  for (i = 0; i < lang_count; i++) {
+   if (Lang_Equals(key, lang_codes[i]) && Lang_Equals(val, lang_versions[i])) return;
+  }
  }
+ for (j = 0; j < lang_queueCount; j++) if (Lang_Equals(key, lang_queue[j])) return;
+ if (lang_queueCount >= LANG_MAX) { lang_failed = true; return; }
+ Lang_CopyRaw(lang_queue[lang_queueCount], 24, key);
+ Lang_CopyRaw(lang_expected[lang_queueCount++], 24, val);
 }
-void Lang_CheckUpdates(void) {
- cc_string url = String_FromConst(LANG_REMOTE "manifest.json");
- if (lang_phase) return;
- lang_queueCount = lang_queuePos = 0; lang_failed = false;
- lang_request = Http_AsyncGetData(&url, 0); lang_phase = 1;
-}
-static void Lang_NextDownload(void) {
+
+/* A unique URL avoids HTTP/CDN caches returning yesterday's JSON. */
+static int Lang_Request(const char* name) {
  char buf[256]; cc_string url;
- if (lang_queuePos >= lang_queueCount) { lang_phase = 0; lang_reset = false; return; }
- String_InitArray(url, buf);
- String_Format1(&url, LANG_REMOTE "%c.json", lang_queue[lang_queuePos]);
- lang_request = Http_AsyncGetData(&url, 0); lang_phase = 2;
+ unsigned long nonce = (unsigned long)time(NULL) + ++lang_cacheNonce;
+ snprintf(buf, sizeof(buf), LANG_REMOTE "%s?rev=%lu", name, nonce);
+ url = String_FromReadonly(buf);
+ return Http_AsyncGetData(&url, 0);
 }
+
+void Lang_CheckUpdates(void) {
+ if (lang_phase) return;
+ lang_queueCount = lang_queuePos = 0;
+ lang_failed = false;
+ lang_request = Lang_Request("manifest.json");
+ lang_phase = 1;
+ fprintf(stderr, "[languages] Checking remote manifest (request %d)\n", lang_request);
+}
+
+static void Lang_NextDownload(void) {
+ char name[48];
+ if (lang_queuePos >= lang_queueCount) {
+  fprintf(stderr, "[languages] Finished: %d packs, failures=%d\n", lang_queueCount, lang_failed);
+  lang_phase = 0; lang_reset = false; return;
+ }
+ snprintf(name, sizeof(name), "%s.json", lang_queue[lang_queuePos]);
+ lang_request = Lang_Request(name);
+ lang_phase = 2;
+ fprintf(stderr, "[languages] Downloading %s (expected %s)\n", name, lang_expected[lang_queuePos]);
+}
+
 cc_bool Lang_Tick(void) {
  struct HttpRequest req; cc_bool changed = false;
  char path[128], tmp[128]; cc_string dst, temp;
  if (!lang_phase || !Http_GetResult(lang_request, &req)) return false;
  if (lang_phase == 1) {
-  if (req.success && req.size <= 512 * 1024 && Lang_ParseJson((char*)req.data, req.size, Lang_ManifestPair)) Lang_NextDownload();
-  else { lang_phase = 0; lang_reset = false; }
+  if (req.success && req.size && req.size <= 512 * 1024 &&
+      Lang_ParseJson((char*)req.data, req.size, Lang_ManifestPair) && !lang_failed) {
+   fprintf(stderr, "[languages] Manifest accepted, %d downloads queued\n", lang_queueCount);
+   Lang_NextDownload();
+  } else {
+   fprintf(stderr, "[languages] Manifest failed: HTTP %d, result %d, bytes %u\n",
+           req.statusCode, req.result, (unsigned)req.size);
+   lang_phase = 0; lang_reset = false;
+  }
  } else {
   lang_versionTmp[0] = lang_nameTmp[0] = 0;
-  if (req.success && req.size <= 512 * 1024 && Lang_ParseJson((char*)req.data, req.size, Lang_OnPairName) && lang_nameTmp[0] && Lang_Equals(lang_versionTmp, lang_expected[lang_queuePos])) {
+  if (req.success && req.size && req.size <= 512 * 1024 &&
+      Lang_ParseJson((char*)req.data, req.size, Lang_OnPairName) &&
+      lang_nameTmp[0] && Lang_Equals(lang_versionTmp, lang_expected[lang_queuePos])) {
    String_InitArray_NT(dst, path); String_InitArray_NT(temp, tmp);
    String_Format1(&dst, LANG_FOLDER "/%c.json", lang_queue[lang_queuePos]); path[dst.length] = 0;
    String_Format1(&temp, LANG_FOLDER "/%c.tmp", lang_queue[lang_queuePos]); tmp[temp.length] = 0;
@@ -565,27 +598,40 @@ cc_bool Lang_Tick(void) {
 #endif
    }
    remove(tmp);
-   if (changed) Lang_Init();
+   if (changed) {
+    fprintf(stderr, "[languages] Updated %s to %s\n", path, lang_versionTmp);
+    /* No live reload: downloaded files take effect next launch. */
+   }
   }
-  if (!changed) lang_failed = true;
+  if (!changed) {
+   lang_failed = true;
+   fprintf(stderr, "[languages] FAILED %s: HTTP %d, result %d, received version '%s', expected '%s'\n",
+           lang_queue[lang_queuePos], req.statusCode, req.result, lang_versionTmp,
+           lang_expected[lang_queuePos]);
+  }
   if (lang_reset && !lang_failed && lang_queuePos + 1 == lang_queueCount) {
    int i, j;
    for (i = 0; i < lang_count; i++) {
     for (j = 0; j < lang_queueCount; j++) if (Lang_Equals(lang_codes[i], lang_queue[j])) break;
     if (j < lang_queueCount || !Lang_SafeCode(lang_codes[i])) continue;
-    String_InitArray_NT(dst, path); String_Format1(&dst, LANG_FOLDER "/%c.json", lang_codes[i]); path[dst.length] = 0;
+    String_InitArray_NT(dst, path);
+    String_Format1(&dst, LANG_FOLDER "/%c.json", lang_codes[i]); path[dst.length] = 0;
     remove(path);
    }
-   Lang_Init(); changed = true;
+   /* Reset changes take effect next launch; do not rebuild screens. */
   }
   lang_queuePos++; Lang_NextDownload();
  }
- HttpRequest_Free(&req); return changed;
+ HttpRequest_Free(&req);
+ /* Do not trigger Launcher/Game widget recreation. */
+ return false;
 }
 void Lang_Reset(void) {
  if (lang_phase) return;
- lang_reset = true; Lang_CheckUpdates();
+ lang_reset = true;
+ Lang_CheckUpdates();
 }
+
 #else
 void Lang_CheckUpdates(void) { }
 cc_bool Lang_Tick(void) { return false; }

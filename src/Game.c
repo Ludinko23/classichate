@@ -814,7 +814,7 @@ void Game_RenderFrame(void) {
 	deltaD = (int)elapsed / (1000.0 * 1000.0);
 	delta  = (float)deltaD;
 	Window_ProcessEvents(delta);
-	if (Lang_Tick()) Gui_RefreshAll();
+	(void)Lang_Tick(); /* Download only; never rebuild live widgets */
 
 	if (delta <= 0.0f) return;
 	frameStart = render;

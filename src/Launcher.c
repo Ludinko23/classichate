@@ -294,7 +294,7 @@ void Launcher_Run(void) {
 		Gamepad_Tick(10 / 1000.0f);
 		if (!Window_Main.Exists || Launcher_ShouldExit) break;
 
-		if (Lang_Tick()) Launcher_SetScreen(Launcher_Active);
+		(void)Lang_Tick(); /* Download only; never rebuild live widgets */
 		Launcher_Active->Tick(Launcher_Active);
 		LBackend_Tick();
 		Thread_Sleep(10);
